@@ -1,0 +1,18 @@
+groups:
+  - name: louiai-ibaas-alerts
+    rules:
+      - alert: HighApiErrorRate
+        expr: sum(rate(louiai_http_requests_total{status=~"5.."}[5m])) > 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LouiAI Core API 5xx error spike detected"
+
+      - alert: HighPaymentFailureRate
+        expr: sum(rate(louiai_payment_executions_total{status="FAILED"}[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated payment execution failures across institution adapters"

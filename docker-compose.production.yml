@@ -1,0 +1,11 @@
+services:
+  core-api:
+    restart: always
+    environment:
+      NODE_ENV: production
+      MTLS_REQUIRED_FOR_PRODUCTION: "true"
+      AI_SANDBOX_FALLBACK: "false"
+  web-portal:
+    restart: always
+  kong:
+    restart: always

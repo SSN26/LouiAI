@@ -1,0 +1,8 @@
+services:
+  core-api:
+    environment:
+      NODE_ENV: staging
+      MTLS_REQUIRED_FOR_PRODUCTION: "false"
+  web-portal:
+    environment:
+      NEXT_PUBLIC_ENV: UAT

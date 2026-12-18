@@ -1,0 +1,105 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: louiai-core-api
+    url: http://core-api:4000
+    connect_timeout: 5000
+    read_timeout: 30000
+    write_timeout: 30000
+    retries: 2
+    routes:
+      - name: louiai-api-v1
+        paths:
+          - /api/v1
+        strip_path: false
+        preserve_host: true
+      - name: louiai-oidc-discovery
+        paths:
+          - /.well-known/openid-configuration
+        strip_path: false
+      - name: louiai-swagger-docs
+        paths:
+          - /api/docs
+          - /api/openapi.json
+        strip_path: false
+      - name: louiai-voice-ws
+        paths:
+          - /ws/voice
+        protocols:
+          - http
+          - https
+          - ws
+          - wss
+        strip_path: false
+      - name: louiai-health
+        paths:
+          - /health
+        strip_path: false
+
+  - name: louiai-web-portal
+    url: http://web-portal:3005
+    routes:
+      - name: louiai-web-routes
+        paths:
+          - /
+        strip_path: false
+        preserve_host: true
+
+plugins:
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-Id
+      generator: uuid#counter
+      echo_downstream: true
+
+  - name: rate-limiting
+    service: louiai-core-api
+    config:
+      minute: 120
+      hour: 5000
+      policy: redis
+      redis:
+        host: redis
+        port: 6379
+        timeout: 2000
+      fault_tolerant: true
+      hide_client_headers: false
+
+  - name: request-size-limiting
+    service: louiai-core-api
+    config:
+      allowed_payload_size: 4
+      size_unit: megabytes
+
+  - name: cors
+    config:
+      origins:
+        - "*"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Authorization
+        - Content-Type
+        - X-API-Key
+        - X-Tenant-Id
+        - Idempotency-Key
+        - X-Correlation-Id
+        - X-LouiAI-Signature
+        - X-LouiAI-Timestamp
+        - X-LouiAI-Nonce
+      credentials: true
+      max_age: 3600
+
+  - name: prometheus
+    config:
+      per_consumer: true
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true

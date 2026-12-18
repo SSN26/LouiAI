@@ -1,0 +1,40 @@
+{
+  "title": "LouiAI iBaaS — Platform & AI Telemetry",
+  "uid": "louiai-platform-main",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API Request Rate by Status",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum by (status) (rate(louiai_http_requests_total[1m]))", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API Latency p95 (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(louiai_http_request_duration_ms_bucket[5m])) by (le))", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Payment Executions by Rail",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [{ "expr": "sum by (status, rail) (louiai_payment_executions_total)", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "NVIDIA AI & Riva Voice Inferences",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "sum by (mode, intent) (louiai_ai_inferences_total)", "refId": "A" },
+        { "expr": "sum by (provider, language) (louiai_voice_interactions_total)", "refId": "B" }
+      ]
+    }
+  ]
+}

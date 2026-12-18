@@ -1,0 +1,27 @@
+replicaCount:
+  coreApi: 3
+  webPortal: 2
+
+image:
+  coreApi: ghcr.io/louiai/core-api:1.0.0
+  webPortal: ghcr.io/louiai/web-portal:1.0.0
+  pullPolicy: IfNotPresent
+
+service:
+  coreApiPort: 4000
+  webPortalPort: 3005
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 15
+  targetCPUUtilizationPercentage: 70
+
+nvidia:
+  nimEndpoint: "http://nvidia-nim-svc.louiai-ai.svc.cluster.local:8080/v1"
+  rivaHttpBridge: "http://nvidia-riva-svc.louiai-ai.svc.cluster.local:50052"
+  guardrailsEndpoint: "http://nemo-guardrails-svc.louiai-ai.svc.cluster.local:8082"
+
+security:
+  mtlsRequiredForProduction: "true"
+  vaultSecretName: "louiai-production-secrets"

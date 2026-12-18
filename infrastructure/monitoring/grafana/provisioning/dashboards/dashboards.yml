@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: 'LouiAI Dashboards'
+    orgId: 1
+    folder: 'LouiAI iBaaS'
+    type: file
+    disableDeletion: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,122 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: louiai-postgres
+    environment:
+      POSTGRES_USER: louiai
+      POSTGRES_PASSWORD: louiai_dev_password
+      POSTGRES_DB: louiai_ibaas
+    ports:
+      - "5432:5432"
+    volumes:
+      - louiai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U louiai -d louiai_ibaas"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: louiai-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - louiai_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kong:
+    image: kong:3.8
+    container_name: louiai-kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    volumes:
+      - ./infrastructure/kong/kong.yml:/kong/declarative/kong.yml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  core-api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.core-api
+    container_name: louiai-core-api
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql://louiai:louiai_dev_password@postgres:5432/louiai_ibaas?schema=public
+      REDIS_URL: redis://redis:6379
+      PORT: 4000
+      AI_SANDBOX_FALLBACK: "true"
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web-portal:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web-portal
+    container_name: louiai-web-portal
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      PORT: 3005
+    ports:
+      - "3005:3005"
+    depends_on:
+      - core-api
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: louiai-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: louiai-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: louiai_grafana_dev
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: louiai-otel
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infrastructure/monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+volumes:
+  louiai_pgdata:
+  louiai_redisdata:

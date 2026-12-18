@@ -1,0 +1,35 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+COPY package.json tsconfig.base.json ./
+COPY packages/shared-types/package.json packages/shared-types/
+COPY packages/security/package.json packages/security/
+COPY packages/database/package.json packages/database/
+COPY packages/banking-adapters/package.json packages/banking-adapters/
+COPY packages/ai-providers/package.json packages/ai-providers/
+COPY packages/voice-providers/package.json packages/voice-providers/
+COPY packages/sdk/package.json packages/sdk/
+COPY apps/core-api/package.json apps/core-api/
+
+RUN npm install --ignore-scripts
+
+COPY packages ./packages
+COPY apps/core-api ./apps/core-api
+
+RUN npm run db:generate && npm run build:packages && npm run build --workspace=@louiai/core-api
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN addgroup -S louiai && adduser -S louiai -G louiai
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages ./packages
+COPY --from=builder /app/apps/core-api ./apps/core-api
+
+USER louiai
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:4000/health || exit 1
+
+CMD ["sh", "-c", "npx prisma migrate deploy --schema=packages/database/prisma/schema.prisma && node apps/core-api/dist/main.js"]

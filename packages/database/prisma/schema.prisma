@@ -1,0 +1,848 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. MULTI-TENANCY & INSTITUTIONS
+// ==========================================
+
+model Tenant {
+  id                     String   @id @default(uuid())
+  slug                   String   @unique
+  name                   String
+  status                 String   @default("PENDING_APPROVAL") // PENDING_APPROVAL, ACTIVE, SUSPENDED, REJECTED
+  environment            String   @default("SANDBOX") // SANDBOX, PRODUCTION
+  encryptionKeyId        String   @default("key-v1")
+  supportedCurrencies    String[] @default(["USD", "ZiG"])
+  supportedLanguages     String[] @default(["en", "sn", "nd"])
+  paymentPermissions     String[] @default(["INTERNAL_TRANSFER", "BANK_TO_BANK", "MOBILE_MONEY", "UTILITY_BILL", "SCHOOL_FEE"])
+  dailyTransactionLimit  Decimal  @default(100000.0000) @db.Decimal(19, 4)
+  singleTransactionLimit Decimal  @default(10000.0000) @db.Decimal(19, 4)
+  monthlyApiQuota        Int      @default(100000)
+  aiConfig               Json     @default("{}")
+  voiceConfig            Json     @default("{}")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  institution          Institution?
+  users                User[]
+  developerAccounts    DeveloperAccount[]
+  apiApplications      ApiApplication[]
+  apiCredentials       ApiCredential[]
+  oauthClients         OAuthClient[]
+  customers            Customer[]
+  customerAccounts     CustomerAccount[]
+  beneficiaries        Beneficiary[]
+  transactions         Transaction[]
+  paymentIntents       PaymentIntent[]
+  paymentAuthorisations PaymentAuthorisation[]
+  paymentEvents        PaymentEvent[]
+  providerIntegrations ProviderIntegration[]
+  webhooks             Webhook[]
+  webhookDeliveries    WebhookDelivery[]
+  aiAgents             AiAgent[]
+  aiSessions           AiSession[]
+  aiMessages           AiMessage[]
+  voiceSessions        VoiceSession[]
+  fraudRules           FraudRule[]
+  fraudAlerts          FraudAlert[]
+  riskAssessments      RiskAssessment[]
+  financialInsights    FinancialInsight[]
+  subscriptions        Subscription[]
+  invoices             Invoice[]
+  usageRecords         UsageRecord[]
+  auditLogs            AuditLog[]
+  complianceRules      ComplianceRule[]
+
+  @@map("tenants")
+}
+
+model Institution {
+  id                  String   @id @default(uuid())
+  tenantId            String   @unique
+  legalName           String
+  tradingName         String
+  institutionType     String   // COMMERCIAL_BANK, MICROFINANCE, SACCO, DIGITAL_WALLET, MOBILE_MONEY_OPERATOR, FINTECH
+  registrationNumber  String?
+  regulatorLicenseId  String?
+  jurisdictionCountry String   @default("ZW")
+  contactEmail        String
+  contactPhone        String?
+  website             String?
+  mtlsCertFingerprint String?
+  onboardingNotes     String?
+  approvedAt          DateTime?
+  approvedByUserId    String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("institutions")
+}
+
+// ==========================================
+// 2. IDENTITY, RBAC & SESSIONS
+// ==========================================
+
+model User {
+  id                  String   @id @default(uuid())
+  tenantId            String?  // Null only for platform-level super/security admins
+  email               String
+  passwordHash        String
+  fullName            String
+  phoneNumber         String?
+  isPlatformAdmin     Boolean  @default(false)
+  isActive            Boolean  @default(true)
+  mfaEnabled          Boolean  @default(false)
+  mfaSecretEncrypted  String?
+  lastLoginAt         DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant            Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userRoles         UserRole[]
+  refreshTokens     RefreshToken[]
+  developerAccount  DeveloperAccount?
+
+  @@unique([tenantId, email])
+  @@index([email])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        String   @unique // PLATFORM_SUPER_ADMIN, PLATFORM_SECURITY_ADMIN, INSTITUTION_ADMIN, INSTITUTION_COMPLIANCE, INSTITUTION_DEVELOPER, CUSTOMER
+  name        String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique // e.g., accounts:read, payments:execute, admin:tenants:manage
+  resource    String
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid())
+  userId            String
+  tokenFamily       String
+  tokenHash         String    @unique
+  deviceFingerprint String?
+  ipAddress         String?
+  userAgent         String?
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  replacedByTokenId String?
+  createdAt         DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, tokenFamily])
+  @@map("refresh_tokens")
+}
+
+// ==========================================
+// 3. DEVELOPER PORTAL & API CREDENTIALS
+// ==========================================
+
+model DeveloperAccount {
+  id               String   @id @default(uuid())
+  tenantId         String
+  userId           String   @unique
+  organizationName String
+  status           String   @default("ACTIVE") // ACTIVE, SUSPENDED
+  tier             String   @default("SANDBOX")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiApplications ApiApplication[]
+
+  @@index([tenantId])
+  @@map("developer_accounts")
+}
+
+model ApiApplication {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  developerAccountId String
+  name               String
+  description        String?
+  environment        String   @default("SANDBOX") // SANDBOX, PRODUCTION
+  callbackUrls       String[] @default([])
+  allowedScopes      String[] @default(["accounts:read", "payments:write", "ai:chat", "voice:stream"])
+  rateLimitPerMin    Int      @default(120)
+  status             String   @default("ACTIVE")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  developerAccount DeveloperAccount @relation(fields: [developerAccountId], references: [id], onDelete: Cascade)
+  apiCredentials   ApiCredential[]
+  oauthClients     OAuthClient[]
+
+  @@index([tenantId])
+  @@map("api_applications")
+}
+
+model ApiCredential {
+  id               String    @id @default(uuid())
+  tenantId         String
+  apiApplicationId String
+  keyPrefix        String
+  keyHash          String    @unique
+  environment      String    @default("SANDBOX")
+  status           String    @default("ACTIVE") // ACTIVE, REVOKED, ROTATED
+  lastUsedAt       DateTime?
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiApplication ApiApplication @relation(fields: [apiApplicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, apiApplicationId])
+  @@map("api_credentials")
+}
+
+model OAuthClient {
+  id               String   @id @default(uuid())
+  tenantId         String
+  apiApplicationId String
+  clientId         String   @unique
+  clientSecretHash String
+  grantTypes       String[] @default(["client_credentials", "refresh_token"])
+  scopes           String[] @default(["accounts:read", "payments:write"])
+  environment      String   @default("SANDBOX")
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  apiApplication ApiApplication @relation(fields: [apiApplicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("oauth_clients")
+}
+
+// ==========================================
+// 4. BANKING ENTITIES (CUSTOMERS, ACCOUNTS, BENEFICIARIES)
+// ==========================================
+
+model Customer {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  externalCustomerId String
+  fullName           String
+  email              String?
+  phoneNumber        String?
+  kycTier            String   @default("TIER_1") // TIER_1, TIER_2, TIER_3
+  kycStatus          String   @default("VERIFIED")
+  preferredLanguage  String   @default("en")
+  pinHash            String?  // Hashed confirmation PIN for sandbox/MFA demos
+  status             String   @default("ACTIVE")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  accounts        CustomerAccount[]
+  beneficiaries   Beneficiary[]
+  paymentIntents  PaymentIntent[]
+  aiSessions      AiSession[]
+  voiceSessions   VoiceSession[]
+  insights        FinancialInsight[]
+
+  @@unique([tenantId, externalCustomerId])
+  @@index([tenantId])
+  @@map("customers")
+}
+
+model CustomerAccount {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  customerId          String
+  externalAccountId   String
+  accountNumberMasked String
+  accountName         String
+  accountType         String   // CHECKING, SAVINGS, WALLET, LOAN, SACCO_SHARE
+  currency            String   @db.VarChar(3)
+  availableBalance    Decimal  @default(0) @db.Decimal(19, 4)
+  ledgerBalance       Decimal  @default(0) @db.Decimal(19, 4)
+  status              String   @default("ACTIVE") // ACTIVE, FROZEN, CLOSED
+  providerCode        String   @default("SANDBOX_CORE_BANK")
+  lastSyncedAt        DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer       Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
+  paymentIntents PaymentIntent[]
+
+  @@unique([tenantId, externalAccountId])
+  @@index([tenantId, customerId])
+  @@map("customer_accounts")
+}
+
+model Beneficiary {
+  id                String    @id @default(uuid())
+  tenantId          String
+  customerId        String
+  name              String
+  accountIdentifier String    // Account number, mobile wallet number, or biller reference
+  bankOrProvider    String    // e.g., ZIMSWITCH_BANK, ECOCASH, ZETDC, HARARE_COUNCIL
+  beneficiaryType   String    // BANK_ACCOUNT, MOBILE_MONEY, UTILITY, SCHOOL, MUNICIPAL, MERCHANT
+  currency          String    @db.VarChar(3)
+  isVerified        Boolean   @default(false)
+  verificationRef   String?
+  verifiedAt        DateTime?
+  riskScore         Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer       Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  paymentIntents PaymentIntent[]
+
+  @@unique([tenantId, customerId, accountIdentifier, bankOrProvider])
+  @@index([tenantId, customerId])
+  @@map("beneficiaries")
+}
+
+// ==========================================
+// 5. PAYMENTS ORCHESTRATION & LEDGER TRAIL
+// ==========================================
+
+model PaymentIntent {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  customerId          String
+  sourceAccountId     String
+  beneficiaryId       String?
+  idempotencyKey      String
+  reference           String    @unique
+  rail                String    // INTERNAL_TRANSFER, BANK_TO_BANK, MOBILE_MONEY, UTILITY_BILL, SCHOOL_FEE, MUNICIPAL_BILL, MERCHANT_PAYMENT, INTERNATIONAL_TRANSFER
+  amount              Decimal   @db.Decimal(19, 4)
+  feeAmount           Decimal   @default(0) @db.Decimal(19, 4)
+  currency            String    @db.VarChar(3)
+  destinationAccount  String
+  destinationName     String
+  destinationProvider String
+  narration           String?
+  status              String    @default("PENDING") // PENDING, VALIDATED, AUTHORIZED, PROCESSING, SUCCESSFUL, FAILED, REJECTED, REVERSED, EXPIRED
+  initiatedBy         String    @default("API") // API, AI_AGENT, VOICE_AGENT
+  aiSessionId         String?
+  providerTxRef       String?
+  riskScore           Int       @default(0)
+  riskOutcome         String    @default("ALLOW")
+  failureReason       String?
+  expiresAt           DateTime
+  confirmedAt         DateTime?
+  executedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer       Customer               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sourceAccount  CustomerAccount        @relation(fields: [sourceAccountId], references: [id])
+  beneficiary    Beneficiary?           @relation(fields: [beneficiaryId], references: [id])
+  authorisations PaymentAuthorisation[]
+  events         PaymentEvent[]
+  transactions   Transaction[]
+  riskAssessment RiskAssessment?
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, customerId])
+  @@map("payment_intents")
+}
+
+model PaymentAuthorisation {
+  id              String   @id @default(uuid())
+  tenantId        String
+  paymentIntentId String
+  authMethod      String   // PIN_AND_CONFIRMATION, OTP, OAUTH_STEPUP, MAKER_CHECKER
+  explicitConfirm Boolean  @default(false)
+  authorizedBy    String
+  deviceId        String?
+  ipAddress       String?
+  signatureHash   String?
+  status          String   @default("APPROVED") // APPROVED, DENIED
+  authorizedAt    DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, paymentIntentId])
+  @@map("payment_authorisations")
+}
+
+model PaymentEvent {
+  id              String   @id @default(uuid())
+  tenantId        String
+  paymentIntentId String
+  fromStatus      String?
+  toStatus        String
+  actor           String
+  reason          String?
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, paymentIntentId])
+  @@map("payment_events")
+}
+
+model Transaction {
+  id            String   @id @default(uuid())
+  tenantId      String
+  accountId     String
+  paymentIntentId String?
+  externalTxId  String
+  reference     String
+  direction     String   // DEBIT, CREDIT
+  category      String   @default("TRANSFER") // TRANSFER, UTILITIES, GROCERIES, EDUCATION, MUNICIPAL, SALARY, MERCHANT, FEES
+  amount        Decimal  @db.Decimal(19, 4)
+  currency      String   @db.VarChar(3)
+  balanceAfter  Decimal  @db.Decimal(19, 4)
+  description   String
+  counterparty  String?
+  status        String   @default("POSTED") // POSTED, REVERSED, PENDING
+  occurredAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account       CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  paymentIntent PaymentIntent?  @relation(fields: [paymentIntentId], references: [id])
+
+  @@unique([tenantId, externalTxId])
+  @@index([tenantId, accountId, occurredAt])
+  @@map("transactions")
+}
+
+// ==========================================
+// 6. BANKING INTEGRATIONS & WEBHOOKS
+// ==========================================
+
+model ProviderIntegration {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  providerCode         String    // SANDBOX_CORE_BANK, CORE_BANK_REST, ECOCASH_MMO, ZIMSWITCH_SWITCH, OPEN_BANKING
+  providerName         String
+  providerCategory     String    // CORE_BANKING, MOBILE_MONEY, PAYMENT_SWITCH, MERCHANT_GATEWAY, CARD_PROCESSOR, OPEN_BANKING
+  baseUrl              String
+  authType             String    @default("MTLS_OAUTH2") // API_KEY, OAUTH2, MTLS_OAUTH2, HMAC
+  encryptedCredentials String    // AES-256-GCM encrypted JSON
+  timeoutMs            Int       @default(8000)
+  retryCount           Int       @default(2)
+  circuitBreakerState  String    @default("CLOSED") // CLOSED, OPEN, HALF_OPEN
+  healthStatus         String    @default("HEALTHY") // HEALTHY, DEGRADED, DOWN
+  lastHealthCheckAt    DateTime?
+  isDefault            Boolean   @default(false)
+  isActive             Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, providerCode])
+  @@index([tenantId])
+  @@map("provider_integrations")
+}
+
+model Webhook {
+  id              String   @id @default(uuid())
+  tenantId        String
+  url             String
+  events          String[] @default(["payment.successful", "payment.failed", "fraud.alert"])
+  encryptedSecret String   // AES-256-GCM encrypted HMAC secret
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId])
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id             String    @id @default(uuid())
+  tenantId       String
+  webhookId      String
+  eventType      String
+  eventId        String
+  payload        Json
+  signature      String
+  httpStatus     Int?
+  attemptCount   Int       @default(1)
+  status         String    @default("PENDING") // PENDING, DELIVERED, FAILED
+  responseBody   String?
+  nextRetryAt    DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  webhook Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, webhookId, status])
+  @@map("webhook_deliveries")
+}
+
+// ==========================================
+// 7. AI BANKING AGENT & VOICE ENGINE
+// ==========================================
+
+model AiAgent {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  name                String
+  provider            String   @default("nvidia-nim") // nvidia-nim, nvidia-nemo-sandbox-fallback
+  modelName           String   @default("meta/llama-3.1-70b-instruct")
+  guardrailsEnabled   Boolean  @default(true)
+  confidenceThreshold Float    @default(0.72)
+  escalationEnabled   Boolean  @default(true)
+  supportedLanguages  String[] @default(["en", "sn", "nd"])
+  systemPromptPolicy  String?
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions AiSession[]
+
+  @@index([tenantId])
+  @@map("ai_agents")
+}
+
+model AiSession {
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String
+  aiAgentId  String?
+  channel    String   @default("TEXT") // TEXT, VOICE, API
+  language   String   @default("en")
+  status     String   @default("ACTIVE") // ACTIVE, ESCALATED, CLOSED
+  context    Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  aiAgent  AiAgent?    @relation(fields: [aiAgentId], references: [id])
+  messages AiMessage[]
+
+  @@index([tenantId, customerId])
+  @@map("ai_sessions")
+}
+
+model AiMessage {
+  id          String   @id @default(uuid())
+  tenantId    String
+  aiSessionId String
+  role        String   // USER, ASSISTANT, TOOL, SYSTEM
+  content     String
+  language    String   @default("en")
+  intent      String?
+  confidence  Float?
+  entities    Json?
+  toolCalled  String?
+  inferenceMs Int?
+  createdAt   DateTime @default(now())
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aiSession AiSession @relation(fields: [aiSessionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, aiSessionId])
+  @@map("ai_messages")
+}
+
+model VoiceSession {
+  id                String    @id @default(uuid())
+  tenantId          String
+  customerId        String
+  aiSessionId       String?
+  provider          String    @default("nvidia-riva") // nvidia-riva, vapi-optional
+  language          String    @default("en")
+  voiceAuthSignal   String?   // Speaker confidence signal ONLY (never standalone payment auth)
+  durationSeconds   Int       @default(0)
+  status            String    @default("ACTIVE") // ACTIVE, COMPLETED, INTERRUPTED, FAILED
+  transcriptSummary String?
+  startedAt         DateTime  @default(now())
+  endedAt           DateTime?
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId])
+  @@map("voice_sessions")
+}
+
+// ==========================================
+// 8. FRAUD INTELLIGENCE & FINANCIAL INSIGHTS
+// ==========================================
+
+model FraudRule {
+  id          String   @id @default(uuid())
+  tenantId    String
+  code        String
+  name        String
+  description String
+  ruleType    String   // VELOCITY, AMOUNT_ANOMALY, DUPLICATE_TX, NEW_BENEFICIARY, OFF_HOURS, GEO_DEVICE
+  threshold   Json
+  riskWeight  Int      @default(25)
+  action      String   @default("ALERT") // ALERT, BLOCK
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@map("fraud_rules")
+}
+
+model RiskAssessment {
+  id              String   @id @default(uuid())
+  tenantId        String
+  paymentIntentId String   @unique
+  score           Int      // 0 - 100
+  outcome         String   // ALLOW, ALERT, BLOCK
+  triggeredRules  Json     @default("[]")
+  mlAnomalyScore  Float    @default(0)
+  explanation     String
+  assessedAt      DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, outcome])
+  @@map("risk_assessments")
+}
+
+model FraudAlert {
+  id              String    @id @default(uuid())
+  tenantId        String
+  paymentIntentId String?
+  customerId      String?
+  severity        String    // LOW, MEDIUM, HIGH, CRITICAL
+  alertType       String
+  outcome         String    @default("ALERT") // ALERT, BLOCK, CONFIRMED_FRAUD, FALSE_POSITIVE
+  riskScore       Int
+  explanation     String
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  resolutionNotes String?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, outcome, createdAt])
+  @@map("fraud_alerts")
+}
+
+model FinancialInsight {
+  id             String   @id @default(uuid())
+  tenantId       String
+  customerId     String
+  period         String   // e.g., 2026-12
+  currency       String   @db.VarChar(3)
+  totalIncome    Decimal  @db.Decimal(19, 4)
+  totalExpense   Decimal  @db.Decimal(19, 4)
+  netCashFlow    Decimal  @db.Decimal(19, 4)
+  categoryTotals Json     // Deterministic calculation map
+  recommendations Json    @default("[]")
+  narrative      String
+  generatedAt    DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, period])
+  @@map("financial_insights")
+}
+
+// ==========================================
+// 9. SUBSCRIPTIONS, BILLING & USAGE METERING
+// ==========================================
+
+model SubscriptionPlan {
+  id                String   @id @default(uuid())
+  code              String   @unique // STARTER, GROWTH, ENTERPRISE, CUSTOM_BANK
+  name              String
+  description       String
+  monthlyPrice      Decimal  @db.Decimal(19, 4)
+  annualPrice       Decimal  @db.Decimal(19, 4)
+  currency          String   @default("USD") @db.VarChar(3)
+  includedApiCalls  Int
+  includedAiTokens  Int
+  includedVoiceMins Int
+  overageApiPer1k   Decimal  @db.Decimal(19, 4)
+  overageAiPer1k    Decimal  @db.Decimal(19, 4)
+  overageVoicePerMin Decimal @db.Decimal(19, 4)
+  features          Json     @default("[]")
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  planId             String
+  billingCycle       String    @default("MONTHLY") // MONTHLY, ANNUAL
+  status             String    @default("ACTIVE") // ACTIVE, PAST_DUE, SUSPENDED, CANCELLED
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  customMonthlyPrice Decimal?  @db.Decimal(19, 4)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan @relation(fields: [planId], references: [id])
+  invoices Invoice[]
+
+  @@index([tenantId, status])
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id             String    @id @default(uuid())
+  tenantId       String
+  subscriptionId String
+  invoiceNumber  String    @unique
+  currency       String    @default("USD") @db.VarChar(3)
+  baseAmount     Decimal   @db.Decimal(19, 4)
+  usageAmount    Decimal   @db.Decimal(19, 4)
+  totalAmount    Decimal   @db.Decimal(19, 4)
+  lineItems      Json      @default("[]")
+  status         String    @default("ISSUED") // ISSUED, PAID, OVERDUE, VOID
+  dueDate        DateTime
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+
+  @@index([tenantId, status])
+  @@map("invoices")
+}
+
+model UsageRecord {
+  id          String   @id @default(uuid())
+  tenantId    String
+  metricType  String   // API_CALL, AI_INFERENCE, VOICE_SECOND, PAYMENT_EXECUTION
+  quantity    Decimal  @db.Decimal(19, 4)
+  unit        String   // CALL, TOKEN, SECOND, TRANSACTION
+  endpoint    String?
+  recordedAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, metricType, recordedAt])
+  @@map("usage_records")
+}
+
+// ==========================================
+// 10. AUDIT, COMPLIANCE & SYSTEM CONFIG
+// ==========================================
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  tenantId      String?
+  actorUserId   String?
+  actorType     String   // USER, API_KEY, OAUTH_CLIENT, SYSTEM
+  action        String   // e.g., PAYMENT_EXECUTED, API_KEY_CREATED, TENANT_SUSPENDED
+  resourceType  String
+  resourceId    String
+  correlationId String?
+  ipAddress     String?
+  outcome       String   @default("SUCCESS") // SUCCESS, DENIED, FAILURE
+  details       Json     @default("{}") // Redacted payload only
+  createdAt     DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model ComplianceRule {
+  id           String   @id @default(uuid())
+  tenantId     String
+  jurisdiction String   // ZW_RBZ, KE_CBK, ZA_SARB, EU_PSD2
+  ruleCode     String
+  name         String
+  config       Json
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, ruleCode])
+  @@map("compliance_rules")
+}
+
+model SystemConfiguration {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedBy   String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_configurations")
+}

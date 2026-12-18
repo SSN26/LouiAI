@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: louiai-core-api
+  labels:
+    app: louiai-core-api
+spec:
+  replicas: {{ .Values.replicaCount.coreApi }}
+  selector:
+    matchLabels:
+      app: louiai-core-api
+  template:
+    metadata:
+      labels:
+        app: louiai-core-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: core-api
+          image: {{ .Values.image.coreApi }}
+          ports:
+            - containerPort: 4000
+          envFrom:
+            - secretRef:
+                name: {{ .Values.security.vaultSecretName }}
+          env:
+            - name: PORT
+              value: "4000"
+            - name: MTLS_REQUIRED_FOR_PRODUCTION
+              value: {{ .Values.security.mtlsRequiredForProduction | quote }}
+            - name: NVIDIA_NIM_ENDPOINT
+              value: {{ .Values.nvidia.nimEndpoint | quote }}
+            - name: NVIDIA_RIVA_HTTP_BRIDGE
+              value: {{ .Values.nvidia.rivaHttpBridge | quote }}
+            - name: NVIDIA_GUARDRAILS_ENDPOINT
+              value: {{ .Values.nvidia.guardrailsEndpoint | quote }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: louiai-core-api
+spec:
+  selector:
+    app: louiai-core-api
+  ports:
+    - port: 4000
+      targetPort: 4000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: louiai-core-api-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: louiai-core-api
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
