@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/main.ts",
-    "dev:sandbox": "tsx src/sandbox-server.ts",
+    "dev:sandbox": "npm run build && node dist/sandbox-server.js",
     "start": "node dist/main.js"
   },
   "dependencies": {
