@@ -186,7 +186,7 @@ export class AuthService {
       },
     });
 
-    if (!existing || existing.expiresAt < new Date()) {
+    if (!existing || new Date(existing.expiresAt) < new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 

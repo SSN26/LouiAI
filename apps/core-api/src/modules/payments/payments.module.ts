@@ -301,7 +301,7 @@ export class PaymentsService {
     if (intent.customerId !== dto.customerId) {
       throw new ForbiddenException('Customer mismatch on PaymentIntent');
     }
-    if (intent.expiresAt < new Date()) {
+    if (new Date(intent.expiresAt) < new Date()) {
       await this.prisma.paymentIntent.update({ where: { id: intent.id }, data: { status: PaymentIntentStatus.EXPIRED } });
       throw new BadRequestException('PaymentIntent has expired');
     }

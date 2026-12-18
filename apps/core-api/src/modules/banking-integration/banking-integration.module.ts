@@ -84,7 +84,7 @@ export class BankingIntegrationService {
           balanceAfter: String(t.balanceAfter),
           description: t.description,
           counterparty: t.counterparty || undefined,
-          occurredAt: t.occurredAt.toISOString(),
+          occurredAt: new Date(t.occurredAt).toISOString(),
           status: t.status as 'POSTED' | 'REVERSED' | 'PENDING',
         }));
       },
