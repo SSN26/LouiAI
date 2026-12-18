@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PortalShell } from '@/components/PortalShell';
-import { API_BASE_URL, apiFetch, AuthSession, getSavedSession, saveSession } from '@/lib/api';
+import { apiFetch, AuthSession, getApiBaseUrl, getSavedSession, saveSession } from '@/lib/api';
 
 interface StageResult {
   step: number;
@@ -148,7 +148,7 @@ export default function TestLabPage() {
 
     const callRaw = async (path: string, init: RequestInit = {}) => {
       const start = Date.now();
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await fetch(`${getApiBaseUrl()}${path}`, {
         ...init,
         headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
       });
@@ -367,7 +367,7 @@ export default function TestLabPage() {
   }
 
   function connectVoiceWs() {
-    const wsUrl = API_BASE_URL.replace(/^http/, 'ws') + '/ws/voice';
+    const wsUrl = getApiBaseUrl().replace(/^http/, 'ws') + '/ws/voice';
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     ws.onopen = () => setWsLogs((l) => [...l, `Connected to ${wsUrl}`]);
@@ -565,7 +565,7 @@ export default function TestLabPage() {
             <div>
               <h2 className="font-bold text-base">Automated Live Browser E2E Verification Suite</h2>
               <p className="text-xs text-[var(--muted)] mt-0.5">
-                Executes live HTTP requests against {API_BASE_URL} covering onboarding, RBAC, OAuth2, cross-tenant
+                Executes live HTTP requests against {getApiBaseUrl()} covering onboarding, RBAC, OAuth2, cross-tenant
                 isolation, AI PaymentIntent, PIN confirmation, idempotency, Shona voice, insights & metering.
               </p>
             </div>

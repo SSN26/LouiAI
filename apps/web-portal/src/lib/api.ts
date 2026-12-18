@@ -1,6 +1,14 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+export function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const override = window.localStorage.getItem('louiai_api_url');
+    if (override) return override.replace(/\/$/, '');
+  }
+  return API_BASE_URL.replace(/\/$/, '');
+}
+
 export interface AuthSession {
   accessToken: string;
   refreshToken?: string;
@@ -56,7 +64,7 @@ export async function apiFetch<T = unknown>(
     headers['X-Tenant-Id'] = options.tenantId;
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...options,
     headers,
     cache: 'no-store',
