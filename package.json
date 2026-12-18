@@ -18,6 +18,7 @@
     "build": "npm run build --workspaces --if-present",
     "build:packages": "npm run build --workspace=@louiai/shared-types && npm run build --workspace=@louiai/security && npm run build --workspace=@louiai/database && npm run build --workspace=@louiai/banking-adapters && npm run build --workspace=@louiai/ai-providers && npm run build --workspace=@louiai/voice-providers && npm run build --workspace=@louiai/sdk",
     "dev:api": "npm run dev --workspace=@louiai/core-api",
+    "dev:sandbox-api": "npm run dev:sandbox --workspace=@louiai/core-api",
     "dev:web": "npm run dev --workspace=@louiai/web-portal",
     "db:generate": "npm run db:generate --workspace=@louiai/database",
     "db:migrate": "npm run db:migrate --workspace=@louiai/database",

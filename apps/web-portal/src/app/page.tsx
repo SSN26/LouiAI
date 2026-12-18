@@ -63,11 +63,17 @@ export default function HomePage() {
 
           <div className="flex flex-wrap gap-3">
             <Link
-              href="/developer"
+              href="/test-lab"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-sm hover:bg-emerald-400"
             >
-              Launch Developer Console
+              Open Interactive Test Lab
               <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/developer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-[var(--border)] bg-[var(--card)] font-semibold text-sm hover:bg-slate-500/10"
+            >
+              Developer Portal
             </Link>
             <Link
               href="/institution"

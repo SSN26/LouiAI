@@ -19,6 +19,7 @@ import { apiFetch, AuthSession, getSavedSession, saveSession } from '@/lib/api';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Platform', icon: Activity },
+  { href: '/test-lab', label: 'Test Lab', icon: Terminal },
   { href: '/developer', label: 'Developer Portal', icon: Code2 },
   { href: '/institution', label: 'Institution Portal', icon: Building2 },
   { href: '/admin', label: 'Platform Admin', icon: UserCheck },
