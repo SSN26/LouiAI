@@ -95,6 +95,64 @@ test('Multilingual AI NLU handles English, Shona, Ndebele, Swahili, French, Port
   assert.equal(swBal.intent, AiIntent.CHECK_BALANCE);
   assert.equal(swBal.detectedLanguage, 'sw');
 
+  // Zulu, Xhosa, French, and Portuguese coverage (all 8 advertised languages)
+  const zuBal = await nlu.analyzeInstruction({
+    tenantId: 't1',
+    customerId: 'c1',
+    sessionId: 's1',
+    message: 'Ngicela ibhalansi yami imali',
+    conversationHistory: [],
+    supportedLanguages: ['en', 'zu'],
+    confidenceThreshold: 0.7,
+  });
+  assert.equal(zuBal.detectedLanguage, 'zu');
+  assert.equal(zuBal.intent, AiIntent.CHECK_BALANCE);
+
+  const xhTransfer = await nlu.analyzeInstruction({
+    tenantId: 't1',
+    customerId: 'c1',
+    sessionId: 's1',
+    message: 'Ndicela thumela 50 dollars to Tendai',
+    conversationHistory: [],
+    supportedLanguages: ['en', 'xh'],
+    confidenceThreshold: 0.7,
+  });
+  assert.equal(xhTransfer.detectedLanguage, 'xh');
+  assert.equal(xhTransfer.intent, AiIntent.TRANSFER_MONEY);
+
+  const frBal = await nlu.analyzeInstruction({
+    tenantId: 't1',
+    customerId: 'c1',
+    sessionId: 's1',
+    message: 'Bonjour quel est le solde de mon compte',
+    conversationHistory: [],
+    supportedLanguages: ['en', 'fr'],
+    confidenceThreshold: 0.7,
+  });
+  assert.equal(frBal.detectedLanguage, 'fr');
+  assert.equal(frBal.intent, AiIntent.CHECK_BALANCE);
+
+  const ptBal = await nlu.analyzeInstruction({
+    tenantId: 't1',
+    customerId: 'c1',
+    sessionId: 's1',
+    message: 'Olá qual é o saldo da minha conta',
+    conversationHistory: [],
+    supportedLanguages: ['en', 'pt'],
+    confidenceThreshold: 0.7,
+  });
+  assert.equal(ptBal.detectedLanguage, 'pt');
+  assert.equal(ptBal.intent, AiIntent.CHECK_BALANCE);
+
+  for (const lang of ['en', 'sn', 'nd', 'sw', 'zu', 'xh', 'fr', 'pt']) {
+    const grounded = await nlu.formatGroundedResponse({
+      language: lang,
+      intent: AiIntent.CHECK_BALANCE,
+      toolResult: { availableBalance: '1250.00', ledgerBalance: '1250.00', currency: 'USD', accountNumberMasked: '****1001' },
+    });
+    assert.ok(grounded.includes('1250.00'), `Grounded response missing balance for ${lang}`);
+  }
+
   const transfer = await nlu.analyzeInstruction({
     tenantId: 't1',
     customerId: 'c1',

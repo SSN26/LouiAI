@@ -284,6 +284,8 @@ export class InMemoryPrismaHarness {
         if (model === 'aiAgent' && item.isActive === undefined) item.isActive = true;
         if (model === 'providerIntegration' && item.isActive === undefined) item.isActive = true;
         if (model === 'aiSession' && !item.status) item.status = 'ACTIVE';
+        if (model === 'customerAccount' && !item.status) item.status = 'ACTIVE';
+        if (model === 'customer' && !item.status) item.status = 'ACTIVE';
         if (model === 'paymentIntent' && !item.status) item.status = 'PENDING';
         if (model === 'transaction' && !item.occurredAt) item.occurredAt = now;
         rows.push(item);

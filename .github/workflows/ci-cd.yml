@@ -1,0 +1,59 @@
+name: LouiAI iBaaS CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: louiai
+          POSTGRES_PASSWORD: louiai_test_password
+          POSTGRES_DB: louiai_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma Client & Push Schema
+        env:
+          DATABASE_URL: postgresql://louiai:louiai_test_password@localhost:5432/louiai_test?schema=public
+        run: |
+          npm run db:generate
+          npx prisma db push --schema=packages/database/prisma/schema.prisma
+          npm run db:seed
+      - name: Build packages, Core API & Web Portal
+        run: |
+          npm run build:packages
+          npm run build --workspace=@louiai/core-api
+          npm run build --workspace=@louiai/web-portal
+      - name: Run Unit, Security, Integration, E2E & Performance Tests
+        env:
+          DATABASE_URL: postgresql://louiai:louiai_test_password@localhost:5432/louiai_test?schema=public
+          REDIS_URL: redis://localhost:6379
+        run: |
+          npm run test:unit
+          npm run test:security
+          npm run test:integration
+          npm run test:e2e
+          npm run test:performance

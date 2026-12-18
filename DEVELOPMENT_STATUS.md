@@ -29,10 +29,11 @@
 
 - **Packages & Core API Build (`tsc`):** All 7 shared packages (`@louiai/shared-types`, `@louiai/security`, `@louiai/database`, `@louiai/banking-adapters`, `@louiai/ai-providers`, `@louiai/voice-providers`, `@louiai/sdk`) and `@louiai/core-api` compiled cleanly with zero errors.
 - **Web Portal Build (`next build --webpack`):** Compiled cleanly across all routes (`/`, `/admin`, `/billing`, `/developer`, `/docs`, `/institution`, `/security`). Note: Next.js 16 Turbopack hit a Windows sandbox child-process CSS transform limitation locally, so webpack mode was used for the local build verification.
-- **Unit Tests (`npm run test:unit`):** 5 / 5 passed (`MoneyDecimal`, `PaymentIntent` state machine, `CircuitBreaker`, multilingual NLU + prompt injection guardrails, Riva/Vapi voice + VAD + language readiness flags).
+- **Unit Tests (`npm run test:unit`):** 5 / 5 passed (`MoneyDecimal`, `PaymentIntent` state machine, `CircuitBreaker`, multilingual NLU across all 8 advertised languages `en`/`sn`/`nd`/`sw`/`zu`/`xh`/`fr`/`pt` + prompt injection guardrails, Riva/Vapi voice + VAD + language readiness flags).
 - **Security Tests (`npm run test:security`):** 4 / 4 passed (tenant-bound AES-256-GCM AAD, HMAC-SHA256 replay/tamper rejection, sensitive field redaction, API key/OAuth/JWT verification).
-- **Integration Tests (`npm run test:integration`):** Passed (refresh token rotation & reuse family revocation, API key generation/revocation, fraud BLOCK enforcement, idempotent validation, and payment reversal).
+- **Integration Tests (`npm run test:integration`):** 2 / 2 suites passed (1: refresh token rotation & reuse family revocation, API key generation/revocation, fraud BLOCK enforcement, idempotent validation, payment reversal; 2: OpenAPI JSON contract parity, Kong declarative config check, Prometheus `/metrics`, OIDC discovery, Beneficiaries CRUD, Statements, and live WebSocket `/ws/voice` VAD + interrupt recovery).
 - **End-to-End 17-Stage Scenario (`npm run test:e2e`):** Passed (tenant creation, bank admin isolation, developer onboarding, API key + OAuth2 client_credentials, balance lookup, cross-tenant denial, AI payment intent creation without execution, PIN + explicit confirmation, execution, idempotent replay, HMAC-verified webhook delivery, Shona voice interaction, financial insights, usage metering, invoice generation, and audit logging).
+- **Performance & Concurrency Tests (`npm run test:performance`):** Passed (25 parallel balance queries with p95 < 1000ms + 15-way concurrent payment execution race lock proving single debit).
 
 ---
 
